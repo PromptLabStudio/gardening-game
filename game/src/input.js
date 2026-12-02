@@ -130,6 +130,12 @@ export function pressButton(world, id, onChange) {
     onChange(earned > 0 ? 'sell' : 'sell-empty', earned);
   } else if (id === 'refill') {
     if (refillCan(world)) onChange('refill', world.water);
+  } else if (id === 'water' || id === 'tool-water') {
+    world.tool = 'water';
+    onChange('pick-tool', 'water');
+  } else if (id === 'harvest' || id === 'tool-harvest') {
+    world.tool = 'harvest';
+    onChange('pick-tool', 'harvest');
   }
 }
 
