@@ -3,7 +3,7 @@
 // and the day log. Reads the world model; owns no rules.
 
 import { GROWTH_STAGES, SELL_PRICES, SEED_COSTS } from './crops.js';
-import { calendarSummary, SEASON_NAMES, SEASON_PALETTES } from './seasons.js';
+import { calendarSummary, SEASON_PALETTES } from './seasons.js';
 import { BED_COLS, BED_ROWS, WILT_MOISTURE, currentSeason } from './world.js';
 import { drawCrop, drawWateringCan, roundRect } from './draw.js';
 
@@ -12,8 +12,15 @@ const CANVAS_H = 800;
 const FIELD_TOP = 150;
 const FIELD_LEFT = 60;
 const BED_W = 272;
-const BED_H = 158;
+// 150 tall: three rows end at 628, clear of the inventory panel top (630),
+// so the bottom row's stage labels are never covered by the HUD.
+const BED_H = 150;
 const BED_GAP = 14;
+
+const CALENDAR = { x: 860, y: 16, w: 380, h: 46 };
+const LOG = { x: 390, y: CANVAS_H - 130, w: 180, h: 100 };
+const INVENTORY = { x: CANVAS_W - 700, y: CANVAS_H - 170, w: 660, h: 140 };
+const SEED_CROPS = ['radish', 'tomato', 'pumpkin', 'strawberry'];
 
 /** Canvas pixel size the layout is drawn for. */
 export { CANVAS_W, CANVAS_H };
@@ -39,12 +46,34 @@ export function bedRects() {
 /** Buttons the HUD draws, with their hit boxes and keyboard shortcuts. */
 export function uiButtons(world) {
   return [
-    { id: 'end-day', label: 'End Day', key: 'E', x: CANVAS_W - 250, y: 22, w: 190, h: 46 },
-    { id: 'sell', label: 'Sell Harvest', key: 'S', x: CANVAS_W - 470, y: 22, w: 190, h: 46 },
-    { id: 'refill', label: 'Refill Can', key: 'R', x: CANVAS_W - 690, y: 22, w: 160, h: 46 },
-    { id: 'tool-water', label: 'Water', key: 'W', x: 60, y: 22, w: 130, h: 46 },
-    { id: 'tool-harvest', label: 'Harvest', key: 'H', x: 202, y: 22, w: 130, h: 46 },
+    { id: 'tool-water', label: 'Water', key: 'W', x: 60, y: 70, w: 200, h: 46 },
+    { id: 'tool-harvest', label: 'Harvest', key: 'H', x: 280, y: 70, w: 200, h: 46 },
+    { id: 'refill', label: 'Refill Can', key: 'R', x: 500, y: 70, w: 220, h: 46 },
+    { id: 'sell', label: 'Sell Harvest', key: 'S', x: 740, y: 70, w: 240, h: 46 },
+    { id: 'end-day', label: 'End Day', key: 'E', x: 1000, y: 70, w: 240, h: 46 },
   ];
+}
+
+/**
+ * Seed-packet columns in the inventory: the single source of truth shared by
+ * the renderer and the input hitboxes (x, icon/count/price baselines, and the
+ * clickable packet rect covering icon + count + price).
+ */
+export function seedColumns() {
+  return SEED_CROPS.map((crop, i) => {
+    const cx = INVENTORY.x + 120 + i * 148;
+    return {
+      crop,
+      cx,
+      iconY: INVENTORY.y + 46,
+      countY: INVENTORY.y + 68,
+      priceY: INVENTORY.y + 80,
+      harvestIconY: INVENTORY.y + 126,
+      harvestCountY: INVENTORY.y + 120,
+      harvestPriceY: INVENTORY.y + 134,
+      hit: { x: cx - 48, y: INVENTORY.y + 22, w: 96, h: 62 },
+    };
+  });
 }
 
 /**
@@ -66,19 +95,6 @@ function drawSky(ctx, palette, world) {
   ctx.fillRect(0, 0, CANVAS_W, CANVAS_H);
   ctx.fillStyle = palette.grass;
   ctx.fillRect(0, FIELD_TOP - 40, CANVAS_W, CANVAS_H - FIELD_TOP + 40);
-  // Title
-  ctx.fillStyle = '#2c3a28';
-  ctx.font = 'bold 30px Georgia, serif';
-  ctx.textAlign = 'left';
-  ctx.fillText('Mossbrook Garden', 60, 44);
-  ctx.font = '16px Georgia, serif';
-  ctx.fillStyle = '#435640';
-  ctx.fillText(`${SEASON_NAMES[currentSeason(world)]} — Day ${world.day}`, 60, 68);
-  if (world.weather === 'rain') {
-    ctx.fillStyle = '#4a7ba6';
-    ctx.font = '16px Georgia, serif';
-    ctx.fillText('Rain is falling', 300, 68);
-  }
 }
 
 function drawBeds(ctx, world, palette, hoverBed) {
@@ -130,6 +146,32 @@ function stageLabel(bed) {
 }
 
 function drawTopBar(ctx, world) {
+  // Row 1: title, then coins / water / rain, each placed 24px after the
+  // measured end of the previous run so nothing can overlap.
+  ctx.textAlign = 'left';
+  ctx.fillStyle = '#2c3a28';
+  ctx.font = 'bold 30px Georgia, serif';
+  const title = 'Mossbrook Garden';
+  ctx.fillText(title, 60, 44);
+  let x = 60 + ctx.measureText(title).width + 24;
+
+  ctx.font = 'bold 20px Georgia, serif';
+  ctx.fillStyle = '#3c3524';
+  const coins = `Coins: ${world.coins}`;
+  ctx.fillText(coins, x, 40);
+  x += ctx.measureText(coins).width + 24;
+
+  const water = `Water: ${world.water}/${world.waterMax}`;
+  ctx.fillText(water, x, 40);
+  x += ctx.measureText(water).width + 24;
+
+  if (world.weather === 'rain') {
+    ctx.font = '16px Georgia, serif';
+    ctx.fillStyle = '#4a7ba6';
+    ctx.fillText('Rain is falling', x, 40);
+  }
+
+  // Row 2: the five action buttons in one row.
   const buttons = uiButtons(world);
   for (const btn of buttons) {
     ctx.fillStyle = '#f2ead2';
@@ -144,30 +186,22 @@ function drawTopBar(ctx, world) {
     ctx.fillText(`${btn.label} (${btn.key})`, btn.x + btn.w / 2, btn.y + 29);
   }
   ctx.textAlign = 'left';
-  // Coins and water, right of the title block.
-  ctx.font = 'bold 20px Georgia, serif';
-  ctx.fillStyle = '#3c3524';
-  ctx.fillText(`Coins: ${world.coins}`, 300, 40);
-  ctx.fillText(`Water: ${world.water}/${world.waterMax}`, 300, 66);
 }
 
 function drawCalendar(ctx, world) {
   const cal = calendarSummary(world);
-  const x = 610;
-  const y = 16;
-  const w = 380;
-  const h = 56;
+  const { x, y, w, h } = CALENDAR;
   ctx.fillStyle = '#31402c';
   roundRect(ctx, x, y, w, h, 8);
   ctx.fill();
   ctx.strokeStyle = '#8aa27c';
   ctx.lineWidth = 2;
   ctx.stroke();
-  // The seven day pips of the season
+  // The seven day pips of the season, on the panel's top line
   for (let d = 0; d < 7; d += 1) {
-    const px = x + 14 + d * 22;
+    const px = x + 22 + d * 22;
     ctx.beginPath();
-    ctx.arc(px + 8, y + 18, 7, 0, Math.PI * 2);
+    ctx.arc(px, y + 13, 6, 0, Math.PI * 2);
     if (d < cal.day - 1) {
       ctx.fillStyle = '#9db88a';
       ctx.fill();
@@ -180,13 +214,15 @@ function drawCalendar(ctx, world) {
       ctx.stroke();
     }
   }
+  ctx.textAlign = 'left';
   ctx.fillStyle = '#f0ead6';
   ctx.font = '13px Georgia, serif';
-  ctx.fillText(`${cal.name} · day ${cal.day}/7 · ${cal.daysLeft} left`, x + 14, y + 44);
+  ctx.fillText(`${cal.name} · day ${cal.day}/7 · ${cal.daysLeft} left`, x + 180, y + 30);
   ctx.font = '12px Georgia, serif';
   ctx.fillStyle = '#cfe0bd';
   const fav = cal.favoured.length > 0 ? `bonus: ${cal.favoured.join(', ')}` : 'no bonus crops';
-  ctx.fillText(fav, x + 150, y + 44);
+  // Keep the bonus line clear of the season summary that starts at x+180.
+  ctx.fillText(fitText(ctx, fav, 158), x + 14, y + 40);
 }
 
 function drawHand(ctx, world) {
@@ -241,10 +277,7 @@ function drawHand(ctx, world) {
 
 function drawInventory(ctx, world) {
   // Seed and harvest inventory, bottom-right.
-  const x = CANVAS_W - 700;
-  const y = CANVAS_H - 150;
-  const w = 660;
-  const h = 120;
+  const { x, y, w, h } = INVENTORY;
   ctx.fillStyle = '#f2ead2';
   roundRect(ctx, x, y, w, h, 10);
   ctx.fill();
@@ -254,63 +287,86 @@ function drawInventory(ctx, world) {
 
   ctx.fillStyle = '#3c3524';
   ctx.font = 'bold 15px Georgia, serif';
-  ctx.fillText('Seeds', x + 14, y + 24);
-  ctx.fillText('Harvest', x + 14, y + 74);
+  ctx.textAlign = 'left';
+  ctx.fillText('Seeds', x + 14, y + 22);
+  ctx.fillText('Harvest', x + 14, y + 96);
 
-  const crops = ['radish', 'tomato', 'pumpkin', 'strawberry'];
-  crops.forEach((crop, i) => {
-    const cx = x + 100 + i * 138;
+  for (const col of seedColumns()) {
+    const { crop, cx } = col;
+    // Seed packet: icon, owned count, price.
     ctx.save();
-    ctx.translate(cx, y + 44);
+    ctx.translate(cx, col.iconY);
     ctx.scale(1.4, 1.4);
     drawCrop(ctx, crop, 0, 0, 0, false);
     ctx.restore();
     ctx.font = '13px Georgia, serif';
     ctx.fillStyle = '#3c3524';
     ctx.textAlign = 'center';
-    ctx.fillText(`×${world.seeds[crop] ?? 0}`, cx, y + 66);
-    ctx.fillText(`seed ${SEED_COSTS[crop]}c`, cx, y + 80);
+    ctx.fillText(`×${world.seeds[crop] ?? 0}`, cx, col.countY);
+    ctx.fillText(`seed ${SEED_COSTS[crop]}c`, cx, col.priceY);
 
+    // Harvest row: smaller ripe icon beside its count and sell price, kept
+    // clear of the seed price line above.
     ctx.save();
-    ctx.translate(cx, y + 96);
-    ctx.scale(1.2, 1.2);
+    ctx.translate(cx, col.harvestIconY);
+    ctx.scale(0.8, 0.8);
     drawCrop(ctx, crop, 0, 0, GROWTH_STAGES[crop], true);
     ctx.restore();
     ctx.fillStyle = '#3c3524';
     ctx.font = '13px Georgia, serif';
-    ctx.fillText(`×${world.harvest[crop] ?? 0}`, cx + 34, y + 100);
-    ctx.fillText(`${SELL_PRICES[crop]}c`, cx + 34, y + 114);
-  });
+    ctx.fillText(`×${world.harvest[crop] ?? 0}`, cx + 30, col.harvestCountY);
+    ctx.fillText(`${SELL_PRICES[crop]}c`, cx + 30, col.harvestPriceY);
+  }
   ctx.textAlign = 'left';
 }
 
 function drawLog(ctx, world) {
-  // Day log, a slim strip between the hand and the inventory.
-  const x = 390;
-  const y = CANVAS_H - 130;
+  // Day log, a slim strip between the hand and the inventory: the two most
+  // recent entries, each wrapped to at most two lines.
+  const { x, y, w, h } = LOG;
   ctx.fillStyle = 'rgba(40,52,36,0.85)';
-  roundRect(ctx, x, y, 180, 100, 10);
+  roundRect(ctx, x, y, w, h, 10);
   ctx.fill();
   ctx.fillStyle = '#e8e2cc';
-  ctx.font = '12px Georgia, serif';
-  for (let i = 0; i < Math.min(5, world.log.length); i += 1) {
-    wrapText(ctx, world.log[i], x + 10, y + 20 + i * 18, 160, 12);
+  ctx.font = '11px Georgia, serif';
+  ctx.textAlign = 'left';
+  const starts = [y + 20, y + 48];
+  for (let i = 0; i < Math.min(2, world.log.length); i += 1) {
+    const lines = wrapText(ctx, world.log[i], 160, 2);
+    lines.forEach((line, n) => ctx.fillText(line, x + 10, starts[i] + n * 14));
   }
 }
 
-function wrapText(ctx, text, x, y, maxW, lineH) {
-  const words = text.split(' ');
+/** Truncate a string with an ellipsis until it fits maxW at the current font. */
+function fitText(ctx, text, maxW) {
+  if (ctx.measureText(text).width <= maxW) return text;
+  let out = text;
+  while (out.length > 1 && ctx.measureText(`${out}…`).width > maxW) {
+    out = out.slice(0, -1);
+  }
+  return `${out.trimEnd()}…`;
+}
+
+/**
+ * Wrap text to at most maxLines lines of maxW; the last line is truncated
+ * with an ellipsis so nothing spills past the panel.
+ */
+function wrapText(ctx, text, maxW, maxLines = Infinity) {
+  const words = String(text).split(' ');
+  const lines = [];
   let line = '';
-  let yy = y;
   for (const word of words) {
     const test = line ? `${line} ${word}` : word;
     if (ctx.measureText(test).width > maxW && line) {
-      ctx.fillText(line, x, yy);
+      lines.push(line);
       line = word;
-      yy += lineH;
     } else {
       line = test;
     }
   }
-  if (line) ctx.fillText(line, x, yy);
+  if (line) lines.push(line);
+  if (lines.length <= maxLines) return lines;
+  const kept = lines.slice(0, maxLines);
+  kept[maxLines - 1] = fitText(ctx, `${kept[maxLines - 1]} ${lines[maxLines]}`, maxW);
+  return kept;
 }

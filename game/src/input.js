@@ -4,7 +4,7 @@
 // packet in the inventory picks it up.
 
 import { GROWTH_STAGES } from './crops.js';
-import { bedRects, uiButtons } from './render.js';
+import { bedRects, seedColumns, uiButtons } from './render.js';
 import {
   bedReady,
   buySeed,
@@ -113,15 +113,12 @@ export function attachInput(canvas, ctx, world, onChange) {
   return state;
 }
 
-/** Hitboxes of the seed packets shown in the inventory strip (for click-to-pick). */
+/**
+ * Hitboxes of the seed packets shown in the inventory strip (for click-to-pick).
+ * Derived from the renderer's own column layout so draw and click cannot drift.
+ */
 export function inventoryHitboxes() {
-  return ['radish', 'tomato', 'pumpkin', 'strawberry'].map((crop, i) => ({
-    crop,
-    x: 580 + i * 138,
-    y: 662,
-    w: 80,
-    h: 46,
-  }));
+  return seedColumns().map(({ crop, hit }) => ({ crop, ...hit }));
 }
 
 /** Run a HUD button action by id. */
