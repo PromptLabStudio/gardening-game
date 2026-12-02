@@ -1,0 +1,6 @@
+[
+  { "name": "1-garden.jpg", "query": "?shot=start&seed=1" },
+  { "name": "2-planting.jpg", "query": "?shot=plant&seed=2" },
+  { "name": "3-watering.jpg", "query": "?shot=water&seed=1" },
+  { "name": "4-harvest.jpg", "query": "?shot=harvest&seed=1" }
+]
